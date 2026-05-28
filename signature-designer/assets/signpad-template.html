@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>签名练习画板</title>
+<style>
+  :root {
+    --bg-primary: #1A1A2E;
+    --bg-secondary: #16213E;
+    --bg-card: rgba(255,255,255,0.04);
+    --text-primary: #F5F0EB;
+    --text-secondary: rgba(245,240,235,0.6);
+    --accent-gold: #D4AF37;
+    --accent-blue: #1A4D8F;
+    --accent-black: #000000;
+    --border-color: rgba(212,175,55,0.2);
+    --glass-bg: rgba(26,26,46,0.9);
+    --glass-border: rgba(255,255,255,0.08);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'Noto Sans', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: linear-gradient(145deg, var(--bg-primary), var(--bg-secondary));
+    color: var(--text-primary);
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    user-select: none;
+    position: fixed;
+    top: 0; left: 0;
+  }
+
+  /* ========== Orientation Lock Overlay ========== */
+  .orientation-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: var(--bg-primary);
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+  }
+
+  .orientation-overlay.hidden { display: none; }
+
+  .orientation-icon {
+    width: 80px;
+    height: 50px;
+    border: 3px solid var(--accent-gold);
+    border-radius: 8px;
+    position: relative;
+    animation: rotatePhone 2s ease-in-out infinite;
+  }
+
+  .orientation-icon::after {
+    content: '';
+    position: absolute;
+    bottom: -12px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 6px;
+    height: 10px;
+    background: var(--accent-gold);
+    border-radius: 0 0 3px 3px;
+  }
+
+  .orientation-text {
+    font-size: 16px;
+    color: var(--text-secondary);
+    text-align: center;
+    line-height: 1.6;
+  }
+
+  .orientation-text strong {
+    color: var(--accent-gold);
+    display: block;
+    font-size: 18px;
+  }
+
+  @keyframes rotatePhone {
+    0%, 100% { transform: rotate(0deg); }
+    30%, 70% { transform: rotate(90deg); }
+  }
+
+  /* ========== Landscape Layout ========== */
+  .app-landscape {
+    display: flex;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* Left: Canvas Area */
+  .canvas-area {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    min-width: 0;
+  }
+
+  .canvas-wrapper {
+    position: relative;
+    background: #FFFFFF;
+    border-radius: 8px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.4), 0 0 0 1px rgba(212,175,55,0.15);
+    overflow: hidden;
+    width: 100%;
+    max-height: 100%;
+    aspect-ratio: 297 / 210;
+  }
+
+  .canvas-wrapper canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #shadowCanvas { z-index: 1; }
+  #mainCanvas { z-index: 2; }
+  #animCanvas { z-index: 3; pointer-events: none; }
+
+  .grid-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.08;
+    background-image:
+      linear-gradient(#000 1px, transparent 1px),
+      linear-gradient(90deg, #000 1px, transparent 1px),
+      linear-gradient(45deg, transparent 49.5%, #000 49.5%, #000 50.5%, transparent 50.5%),
+      linear-gradient(-45deg, transparent 49.5%, #000 49.5%, #000 50.5%, transparent 50.5%);
+    background-size: 50% 50%;
+    background-position: center;
+  }
+
+  /* Right: Sidebar */
+  .sidebar {
+    width: 200px;
+    min-width: 200px;
+    display: flex;
+    flex-direction: column;
+    background: var(--glass-bg);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-left: 1px solid var(--glass-border);
+    overflow-y: auto;
+  }
+
+  .sidebar-header {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--glass-border);
+  }
+
+  .sidebar-header .sign-name {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .sidebar-header .slogan {
+    font-size: 11px;
+    color: var(--accent-gold);
+    letter-spacing: 1px;
+    margin-top: 2px;
+    opacity: 0.8;
+  }
+
+  /* Mode Switcher */
+  .mode-section {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--glass-border);
+  }
+
+  .section-label {
+    font-size: 11px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+  }
+
+  .mode-switcher {
+    display: flex;
+    gap: 4px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 8px;
+    padding: 2px;
+  }
+
+  .mode-btn {
+    flex: 1;
+    padding: 6px 0;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-align: center;
+  }
+
+  .mode-btn.active {
+    background: linear-gradient(135deg, var(--accent-gold), #c49b2a);
+    color: var(--bg-primary);
+    box-shadow: 0 2px 10px rgba(212,175,55,0.3);
+  }
+
+  .mode-btn:hover:not(.active) {
+    color: var(--text-primary);
+    background: rgba(255,255,255,0.08);
+  }
+
+  /* Tool Groups */
+  .tool-section {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--glass-border);
+  }
+
+  .color-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  .color-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: all 0.3s ease;
+  }
+
+  .color-btn:hover { transform: scale(1.15); }
+  .color-btn.active { border-color: var(--accent-gold); box-shadow: 0 0 10px rgba(212,175,55,0.4); }
+
+  .color-black { background: #1a1a1a; }
+  .color-blue { background: #1A4D8F; }
+  .color-rainbow { background: conic-gradient(#ff0000, #ff8800, #ffff00, #00ff00, #0088ff, #8800ff, #ff0000); }
+
+  /* Thickness */
+  .thickness-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .thickness-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    height: 4px;
+    background: rgba(255,255,255,0.15);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .thickness-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--accent-gold);
+    box-shadow: 0 0 6px rgba(212,175,55,0.5);
+    cursor: pointer;
+  }
+
+  .thickness-value {
+    font-size: 12px;
+    color: var(--accent-gold);
+    min-width: 30px;
+    text-align: center;
+    font-weight: 500;
+  }
+
+  /* Speed */
+  .speed-group {
+    display: none;
+  }
+
+  .speed-group.visible { display: block; }
+
+  .speed-row {
+    display: flex;
+    gap: 4px;
+    margin-top: 4px;
+  }
+
+  .speed-btn {
+    flex: 1;
+    padding: 5px 0;
+    border: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-align: center;
+  }
+
+  .speed-btn.active {
+    background: var(--accent-blue);
+    border-color: var(--accent-blue);
+    color: #fff;
+  }
+
+  .speed-btn:hover:not(.active) {
+    border-color: var(--accent-gold);
+    color: var(--text-primary);
+  }
+
+  /* Action Buttons */
+  .action-section {
+    padding: 10px 14px;
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .action-btn {
+    width: 100%;
+    padding: 8px 0;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.05);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-align: center;
+  }
+
+  .action-btn:hover {
+    background: rgba(255,255,255,0.1);
+    border-color: var(--accent-gold);
+  }
+
+  .action-btn.primary {
+    background: linear-gradient(135deg, var(--accent-gold), #c49b2a);
+    color: var(--bg-primary);
+    border: none;
+  }
+
+  .action-btn.primary:hover {
+    box-shadow: 0 4px 16px rgba(212,175,55,0.4);
+  }
+
+  /* Animation indicator */
+  .anim-indicator {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 10;
+    padding: 3px 10px;
+    background: rgba(212,175,55,0.9);
+    color: var(--bg-primary);
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 20px;
+    display: none;
+    animation: pulse 1.5s infinite;
+  }
+
+  .anim-indicator.visible { display: block; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
+
+  /* ========== Responsive: Small landscape screens ========== */
+  @media (max-height: 420px) {
+    .sidebar { width: 170px; min-width: 170px; }
+    .sidebar-header { padding: 6px 10px; }
+    .sidebar-header .sign-name { font-size: 15px; }
+    .tool-section, .mode-section { padding: 6px 10px; }
+    .section-label { font-size: 10px; margin-bottom: 4px; }
+    .action-section { padding: 6px 10px; gap: 4px; }
+    .action-btn { padding: 6px 0; font-size: 12px; }
+    .color-btn { width: 26px; height: 26px; }
+  }
+
+  @media (max-height: 320px) {
+    .sidebar { width: 140px; min-width: 140px; }
+    .sidebar-header .slogan { display: none; }
+    .mode-btn { font-size: 11px; padding: 4px 0; }
+    .speed-btn { font-size: 11px; padding: 3px 0; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Orientation Prompt (shown in portrait) -->
+<div class="orientation-overlay" id="orientationOverlay">
+  <div class="orientation-icon"></div>
+  <div class="orientation-text">
+    <strong>请横屏使用</strong>
+    旋转手机至横屏模式<br>获得最佳签名练习体验
+  </div>
+</div>
+
+<!-- Main App (landscape layout) -->
+<div class="app-landscape" id="appLandscape">
+  <!-- Left: Canvas -->
+  <div class="canvas-area">
+    <div class="canvas-wrapper" id="canvasWrapper">
+      <div class="grid-overlay" id="gridOverlay"></div>
+      <canvas id="shadowCanvas"></canvas>
+      <canvas id="mainCanvas"></canvas>
+      <canvas id="animCanvas"></canvas>
+      <div class="anim-indicator" id="animIndicator">演示中...</div>
+    </div>
+  </div>
+
+  <!-- Right: Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <div class="sign-name" id="signName"></div>
+      <div class="slogan">签名练习</div>
+    </div>
+
+    <div class="mode-section">
+      <div class="section-label">模式</div>
+      <div class="mode-switcher">
+        <button class="mode-btn active" data-mode="demo" onclick="switchMode('demo')">演示</button>
+        <button class="mode-btn" data-mode="free" onclick="switchMode('free')">自由</button>
+        <button class="mode-btn" data-mode="follow" onclick="switchMode('follow')">跟画</button>
+      </div>
+    </div>
+
+    <div class="tool-section">
+      <div class="section-label">颜色</div>
+      <div class="color-row">
+        <button class="color-btn color-black active" data-color="black" onclick="selectColor('black')"></button>
+        <button class="color-btn color-blue" data-color="blue" onclick="selectColor('blue')"></button>
+        <button class="color-btn color-rainbow" data-color="rainbow" onclick="selectColor('rainbow')"></button>
+      </div>
+    </div>
+
+    <div class="tool-section">
+      <div class="section-label">粗细</div>
+      <div class="thickness-row">
+        <input type="range" class="thickness-slider" id="thicknessSlider" min="1" max="20" value="4" oninput="updateThickness(this.value)">
+        <span class="thickness-value" id="thicknessValue">4px</span>
+      </div>
+    </div>
+
+    <div class="tool-section speed-group" id="speedGroup">
+      <div class="section-label">跟画速度</div>
+      <div class="speed-row">
+        <button class="speed-btn" data-speed="0.5" onclick="selectSpeed(0.5)">慢</button>
+        <button class="speed-btn active" data-speed="1" onclick="selectSpeed(1)">中</button>
+        <button class="speed-btn" data-speed="2" onclick="selectSpeed(2)">快</button>
+      </div>
+    </div>
+
+    <div class="action-section">
+      <button class="action-btn" onclick="clearCanvas()">清除</button>
+      <button class="action-btn primary" onclick="replayAnimation()">重播</button>
+      <button class="action-btn" onclick="saveCanvas()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // ========== Stroke Data ==========
+  var STROKE_DATA = __STROKE_DATA__;
+
+  // ========== State ==========
+  var currentMode = 'demo';
+  var currentColor = 'black';
+  var currentThickness = 4;
+  var followSpeed = 1;
+  var isDrawing = false;
+  var animRunning = false;
+  var animFrameId = null;
+  var rainbowHue = 0;
+
+  // Canvas refs
+  var wrapper = document.getElementById('canvasWrapper');
+  var shadowCanvas = document.getElementById('shadowCanvas');
+  var mainCanvas = document.getElementById('mainCanvas');
+  var animCanvas = document.getElementById('animCanvas');
+  var shadowCtx, mainCtx, animCtx;
+  var canvasW, canvasH;
+
+  // ========== Orientation Detection ==========
+  var overlay = document.getElementById('orientationOverlay');
+
+  function checkOrientation() {
+    var isLandscape = window.innerWidth > window.innerHeight;
+    // Also allow wide desktop screens
+    var isWideEnough = window.innerWidth >= 600;
+
+    if (isLandscape || isWideEnough) {
+      overlay.classList.add('hidden');
+    } else {
+      overlay.classList.remove('hidden');
+    }
+  }
+
+  // Try to lock orientation to landscape on mobile
+  function lockOrientation() {
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').catch(function() {});
+      }
+    } catch (e) {}
+  }
+
+  // ========== Init ==========
+  function init() {
+    checkOrientation();
+    lockOrientation();
+
+    window.addEventListener('resize', function() {
+      checkOrientation();
+      resizeCanvases();
+      drawShadow();
+    });
+
+    if (screen.orientation) {
+      screen.orientation.addEventListener('change', function() {
+        checkOrientation();
+        setTimeout(function() {
+          resizeCanvases();
+          drawShadow();
+        }, 100);
+      });
+    }
+
+    resizeCanvases();
+    if (STROKE_DATA && STROKE_DATA.name) {
+      document.getElementById('signName').textContent = STROKE_DATA.name;
+    }
+    drawShadow();
+    switchMode('demo');
+  }
+
+  function resizeCanvases() {
+    var rect = wrapper.getBoundingClientRect();
+    canvasW = rect.width;
+    canvasH = rect.height;
+    if (canvasW === 0 || canvasH === 0) return;
+
+    var dpr = window.devicePixelRatio || 1;
+
+    [shadowCanvas, mainCanvas, animCanvas].forEach(function(c) {
+      c.width = canvasW * dpr;
+      c.height = canvasH * dpr;
+      c.style.width = canvasW + 'px';
+      c.style.height = canvasH + 'px';
+    });
+
+    shadowCtx = shadowCanvas.getContext('2d');
+    mainCtx = mainCanvas.getContext('2d');
+    animCtx = animCanvas.getContext('2d');
+
+    [shadowCtx, mainCtx, animCtx].forEach(function(ctx) {
+      ctx.scale(dpr, dpr);
+    });
+  }
+
+  // ========== Shadow Drawing ==========
+  function drawShadow() {
+    if (!shadowCtx) return;
+    shadowCtx.clearRect(0, 0, canvasW, canvasH);
+    if (!STROKE_DATA || !STROKE_DATA.strokes) return;
+
+    shadowCtx.strokeStyle = 'rgba(0,0,0,0.08)';
+    shadowCtx.lineWidth = Math.max(2, canvasW * 0.006);
+    shadowCtx.lineCap = 'round';
+    shadowCtx.lineJoin = 'round';
+
+    STROKE_DATA.strokes.forEach(function(stroke) {
+      if (stroke.points.length < 2) return;
+      shadowCtx.beginPath();
+      var p0 = normalizePoint(stroke.points[0]);
+      shadowCtx.moveTo(p0.x, p0.y);
+      for (var i = 1; i < stroke.points.length; i++) {
+        var p = normalizePoint(stroke.points[i]);
+        shadowCtx.lineTo(p.x, p.y);
+      }
+      shadowCtx.stroke();
+    });
+  }
+
+  function normalizePoint(pt) {
+    var mx = canvasW * 0.05;
+    var my = canvasH * 0.05;
+    return {
+      x: mx + pt.x * (canvasW - 2 * mx),
+      y: my + pt.y * (canvasH - 2 * my),
+      t: pt.t || 0
+    };
+  }
+
+  // ========== Color Helpers ==========
+  function getStrokeColor() {
+    if (currentColor === 'black') return '#1a1a1a';
+    if (currentColor === 'blue') return '#1A4D8F';
+    return 'hsl(' + rainbowHue + ', 85%, 55%)';
+  }
+
+  function selectColor(color) {
+    currentColor = color;
+    document.querySelectorAll('.color-btn').forEach(function(b) {
+      b.classList.toggle('active', b.dataset.color === color);
+    });
+  }
+  window.selectColor = selectColor;
+
+  function updateThickness(val) {
+    currentThickness = parseInt(val, 10);
+    document.getElementById('thicknessValue').textContent = val + 'px';
+  }
+  window.updateThickness = updateThickness;
+
+  function selectSpeed(speed) {
+    followSpeed = speed;
+    document.querySelectorAll('.speed-btn').forEach(function(b) {
+      b.classList.toggle('active', parseFloat(b.dataset.speed) === speed);
+    });
+  }
+  window.selectSpeed = selectSpeed;
+
+  // ========== Mode Switching ==========
+  function switchMode(mode) {
+    currentMode = mode;
+    stopAnimation();
+    mainCtx.clearRect(0, 0, canvasW, canvasH);
+    animCtx.clearRect(0, 0, canvasW, canvasH);
+
+    document.querySelectorAll('.mode-btn').forEach(function(b) {
+      b.classList.toggle('active', b.dataset.mode === mode);
+    });
+
+    var speedGroup = document.getElementById('speedGroup');
+    var gridOverlay = document.getElementById('gridOverlay');
+
+    speedGroup.classList.toggle('visible', mode === 'follow');
+    gridOverlay.style.display = 'none';
+    document.getElementById('animIndicator').classList.remove('visible');
+
+    mainCanvas.style.pointerEvents = (mode === 'free' || mode === 'follow') ? 'auto' : 'none';
+
+    if (mode === 'demo') {
+      startDemoAnimation();
+    } else if (mode === 'follow') {
+      startFollowAnimation();
+    }
+  }
+  window.switchMode = switchMode;
+
+  // ========== Animation Engine ==========
+  function stopAnimation() {
+    animRunning = false;
+    if (animFrameId) cancelAnimationFrame(animFrameId);
+    animFrameId = null;
+    document.getElementById('animIndicator').classList.remove('visible');
+  }
+
+  function startDemoAnimation() {
+    stopAnimation();
+    animCtx.clearRect(0, 0, canvasW, canvasH);
+    animRunning = true;
+    document.getElementById('animIndicator').classList.add('visible');
+    document.getElementById('animIndicator').textContent = '演示中...';
+
+    if (!STROKE_DATA || !STROKE_DATA.strokes || STROKE_DATA.strokes.length === 0) return;
+
+    var strokeStartTimes = [];
+    var cumulativeTime = 0;
+
+    STROKE_DATA.strokes.forEach(function(stroke) {
+      strokeStartTimes.push(cumulativeTime);
+      var maxT = 0;
+      stroke.points.forEach(function(p) { if (p.t > maxT) maxT = p.t; });
+      cumulativeTime += maxT + 200;
+    });
+
+    var totalDuration = cumulativeTime;
+    var startTime = performance.now();
+
+    animCtx.lineCap = 'round';
+    animCtx.lineJoin = 'round';
+
+    var currentStrokeIdx = -1;
+
+    function animate(now) {
+      if (!animRunning) return;
+
+      var elapsed = (now - startTime) * followSpeed;
+
+      if (elapsed >= totalDuration) {
+        animRunning = false;
+        document.getElementById('animIndicator').classList.remove('visible');
+        return;
+      }
+
+      var strokeIdx = -1;
+      var strokeElapsed = 0;
+      for (var si = 0; si < STROKE_DATA.strokes.length; si++) {
+        if (elapsed >= strokeStartTimes[si]) {
+          strokeIdx = si;
+          strokeElapsed = elapsed - strokeStartTimes[si];
+        }
+      }
+
+      if (strokeIdx < 0) {
+        animFrameId = requestAnimationFrame(animate);
+        return;
+      }
+
+      var stroke = STROKE_DATA.strokes[strokeIdx];
+
+      if (strokeIdx !== currentStrokeIdx) {
+        currentStrokeIdx = strokeIdx;
+        animCtx.beginPath();
+        var p0 = normalizePoint(stroke.points[0]);
+        animCtx.moveTo(p0.x, p0.y);
+      }
+
+      for (var pi = 1; pi < stroke.points.length; pi++) {
+        if (stroke.points[pi].t <= strokeElapsed) {
+          var p = normalizePoint(stroke.points[pi]);
+          if (currentColor === 'rainbow') {
+            rainbowHue = (rainbowHue + 0.5) % 360;
+            animCtx.strokeStyle = 'hsl(' + rainbowHue + ', 85%, 55%)';
+          } else {
+            animCtx.strokeStyle = getStrokeColor();
+          }
+          animCtx.lineWidth = currentThickness;
+          animCtx.lineTo(p.x, p.y);
+          animCtx.stroke();
+          animCtx.beginPath();
+          animCtx.moveTo(p.x, p.y);
+        }
+      }
+
+      animFrameId = requestAnimationFrame(animate);
+    }
+
+    animFrameId = requestAnimationFrame(animate);
+  }
+
+  function startFollowAnimation() {
+    stopAnimation();
+    animCtx.clearRect(0, 0, canvasW, canvasH);
+    animRunning = true;
+    document.getElementById('animIndicator').classList.add('visible');
+    document.getElementById('animIndicator').textContent = '跟画中...';
+
+    if (!STROKE_DATA || !STROKE_DATA.strokes || STROKE_DATA.strokes.length === 0) return;
+
+    var strokeStartTimes = [];
+    var cumulativeTime = 0;
+    STROKE_DATA.strokes.forEach(function(stroke) {
+      strokeStartTimes.push(cumulativeTime);
+      var maxT = 0;
+      stroke.points.forEach(function(p) { if (p.t > maxT) maxT = p.t; });
+      cumulativeTime += maxT + 300;
+    });
+
+    var totalDuration = cumulativeTime;
+    var startTime = performance.now();
+
+    animCtx.lineCap = 'round';
+    animCtx.lineJoin = 'round';
+
+    var currentStrokeIdx = -1;
+
+    function animate(now) {
+      if (!animRunning) return;
+
+      var elapsed = (now - startTime) * followSpeed * 0.6;
+
+      if (elapsed >= totalDuration) {
+        animRunning = false;
+        document.getElementById('animIndicator').classList.remove('visible');
+        return;
+      }
+
+      var strokeIdx = -1;
+      for (var si = 0; si < STROKE_DATA.strokes.length; si++) {
+        if (elapsed >= strokeStartTimes[si]) strokeIdx = si;
+      }
+
+      if (strokeIdx < 0) {
+        animFrameId = requestAnimationFrame(animate);
+        return;
+      }
+
+      var stroke = STROKE_DATA.strokes[strokeIdx];
+      var strokeElapsed = elapsed - strokeStartTimes[strokeIdx];
+
+      if (strokeIdx !== currentStrokeIdx) {
+        currentStrokeIdx = strokeIdx;
+      }
+
+      animCtx.clearRect(0, 0, canvasW, canvasH);
+      for (var csi = 0; csi <= strokeIdx; csi++) {
+        var cs = STROKE_DATA.strokes[csi];
+        var csElapsed = (csi < strokeIdx) ? Infinity : strokeElapsed;
+        animCtx.beginPath();
+        var cp0 = normalizePoint(cs.points[0]);
+        animCtx.moveTo(cp0.x, cp0.y);
+        for (var cpi = 1; cpi < cs.points.length; cpi++) {
+          if (cs.points[cpi].t <= csElapsed) {
+            var cp = normalizePoint(cs.points[cpi]);
+            animCtx.lineTo(cp.x, cp.y);
+          }
+        }
+        animCtx.strokeStyle = 'rgba(212,175,55,0.3)';
+        animCtx.lineWidth = Math.max(2, canvasW * 0.005);
+        animCtx.stroke();
+      }
+
+      animFrameId = requestAnimationFrame(animate);
+    }
+
+    animFrameId = requestAnimationFrame(animate);
+  }
+
+  // ========== Free Drawing ==========
+  var lastX, lastY;
+
+  function getPos(e) {
+    var rect = mainCanvas.getBoundingClientRect();
+    var x, y;
+    if (e.touches && e.touches.length > 0) {
+      x = e.touches[0].clientX - rect.left;
+      y = e.touches[0].clientY - rect.top;
+    } else {
+      x = e.clientX - rect.left;
+      y = e.clientY - rect.top;
+    }
+    return { x: x, y: y };
+  }
+
+  function onDrawStart(e) {
+    if (currentMode !== 'free' && currentMode !== 'follow') return;
+    e.preventDefault();
+    isDrawing = true;
+    var pos = getPos(e);
+    lastX = pos.x;
+    lastY = pos.y;
+    mainCtx.beginPath();
+    mainCtx.moveTo(pos.x, pos.y);
+  }
+
+  function onDrawMove(e) {
+    if (!isDrawing) return;
+    e.preventDefault();
+    var pos = getPos(e);
+
+    mainCtx.lineWidth = currentThickness;
+    mainCtx.lineCap = 'round';
+    mainCtx.lineJoin = 'round';
+
+    if (currentColor === 'rainbow') {
+      rainbowHue = (rainbowHue + 2) % 360;
+      mainCtx.strokeStyle = 'hsl(' + rainbowHue + ', 85%, 55%)';
+    } else {
+      mainCtx.strokeStyle = getStrokeColor();
+    }
+
+    mainCtx.beginPath();
+    mainCtx.moveTo(lastX, lastY);
+    mainCtx.lineTo(pos.x, pos.y);
+    mainCtx.stroke();
+
+    lastX = pos.x;
+    lastY = pos.y;
+  }
+
+  function onDrawEnd() {
+    if (!isDrawing) return;
+    isDrawing = false;
+  }
+
+  mainCanvas.addEventListener('mousedown', onDrawStart);
+  mainCanvas.addEventListener('mousemove', onDrawMove);
+  mainCanvas.addEventListener('mouseup', onDrawEnd);
+  mainCanvas.addEventListener('mouseleave', onDrawEnd);
+  mainCanvas.addEventListener('touchstart', onDrawStart, { passive: false });
+  mainCanvas.addEventListener('touchmove', onDrawMove, { passive: false });
+  mainCanvas.addEventListener('touchend', onDrawEnd);
+  mainCanvas.addEventListener('touchcancel', onDrawEnd);
+
+  // ========== Actions ==========
+  function clearCanvas() {
+    mainCtx.clearRect(0, 0, canvasW, canvasH);
+    animCtx.clearRect(0, 0, canvasW, canvasH);
+    if (currentMode === 'demo') startDemoAnimation();
+    if (currentMode === 'follow') startFollowAnimation();
+  }
+  window.clearCanvas = clearCanvas;
+
+  function replayAnimation() {
+    if (currentMode === 'demo') {
+      startDemoAnimation();
+    } else if (currentMode === 'follow') {
+      startFollowAnimation();
+    } else {
+      switchMode('demo');
+    }
+  }
+  window.replayAnimation = replayAnimation;
+
+  function saveCanvas() {
+    var tempCanvas = document.createElement('canvas');
+    var dpr = window.devicePixelRatio || 1;
+    tempCanvas.width = canvasW * dpr;
+    tempCanvas.height = canvasH * dpr;
+    var tempCtx = tempCanvas.getContext('2d');
+    tempCtx.scale(dpr, dpr);
+
+    tempCtx.fillStyle = '#FFFFFF';
+    tempCtx.fillRect(0, 0, canvasW, canvasH);
+
+    // Grid lines
+    tempCtx.strokeStyle = 'rgba(0,0,0,0.06)';
+    tempCtx.lineWidth = 0.5;
+    var gw = canvasW / 2, gh = canvasH / 2;
+    tempCtx.beginPath(); tempCtx.moveTo(0, gh); tempCtx.lineTo(canvasW, gh); tempCtx.stroke();
+    tempCtx.beginPath(); tempCtx.moveTo(gw, 0); tempCtx.lineTo(gw, canvasH); tempCtx.stroke();
+    tempCtx.beginPath(); tempCtx.moveTo(0, 0); tempCtx.lineTo(canvasW, canvasH); tempCtx.stroke();
+    tempCtx.beginPath(); tempCtx.moveTo(canvasW, 0); tempCtx.lineTo(0, canvasH); tempCtx.stroke();
+
+    tempCtx.drawImage(shadowCanvas, 0, 0, canvasW, canvasH);
+    tempCtx.drawImage(mainCanvas, 0, 0, canvasW, canvasH);
+    tempCtx.drawImage(animCanvas, 0, 0, canvasW, canvasH);
+
+    var link = document.createElement('a');
+    link.download = (STROKE_DATA && STROKE_DATA.name ? STROKE_DATA.name : 'signpad') + '_practice.png';
+    link.href = tempCanvas.toDataURL('image/png');
+    link.click();
+  }
+  window.saveCanvas = saveCanvas;
+
+  // ========== Start ==========
+  init();
+})();
+</script>
+</body>
+</html>
